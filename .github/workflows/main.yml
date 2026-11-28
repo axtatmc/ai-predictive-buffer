@@ -1,0 +1,20 @@
+name: Build Mod
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the mod
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          build-config: RelWithDebInfo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: predictive-buffer-geode
+          path: build/*.geode
