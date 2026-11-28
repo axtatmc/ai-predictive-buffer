@@ -33,6 +33,8 @@ constexpr int STAGE_COUNT = sizeof(STAGES) / sizeof(STAGES[0]);
 // The lookahead horizon is only widened for limits above the original max (16)
 constexpr int BASE_LIMIT_FOR_HORIZON = 16;
 
+static void toggleConsole();   // defined below (F7 live console)
+
 class TrajectoryBufferSim {
 private:
     PlayerObject* m_simPlayer1 = nullptr;
@@ -438,6 +440,10 @@ public:
             cyclePreset();
         }
 
+        if (GetAsyncKeyState(VK_F7) & 1) {
+            toggleConsole();
+        }
+
         if (!m_enabled) return;
 
         if (m_ticksSinceLastInput < 999) {
@@ -489,16 +495,44 @@ public:
 
 static TrajectoryBufferSim s_sim;
 
-$on_mod(Loaded) {
-    AllocConsole();
+// ============================================================================
+//  LIVE CONSOLE (F7 toggles it in-level; nothing opens at game launch)
+// ============================================================================
+static bool s_ownsConsole = false;
+
+static void printBanner() {
+    printf("============================================================\n");
+    printf(" [InputBuffer] v4.7 (Wave Spikes/Saws Trajectory Fix)\n");
+    printf(" [InputBuffer] F6 cycle: 2/2 4/4 8/8 16/8 24 32 48 54 60 OFF\n");
+    printf(" [InputBuffer] F7 closes this window (do NOT use the X button)\n");
+    printf("============================================================\n");
+}
+
+static void toggleConsole() {
+    if (s_ownsConsole) {
+        // Close our console. Point stdout at NUL so later printf calls are harmless.
+        FILE* f;
+        freopen_s(&f, "NUL", "w", stdout);
+        FreeConsole();
+        s_ownsConsole = false;
+        return;
+    }
+    // If something else (e.g. Geode's own console) already owns one, leave it alone.
+    if (GetConsoleWindow()) return;
+    if (!AllocConsole()) return;
+    s_ownsConsole = true;
+
     FILE* f;
     freopen_s(&f, "CONOUT$", "w", stdout);
     SetConsoleTitleA("Geode Predictive Input Buffer - Live Console");
-    printf("============================================================\n");
-    printf(" [InputBuffer] v4.7 LOADED (Wave Spikes/Saws Trajectory Fix)\n");
-    printf(" [InputBuffer] Starting Mode: STAGE 1 (2 All / 2 Wave)\n");
-    printf(" [InputBuffer] F6 cycle: 2/2 4/4 8/8 16/8 24 32 48 54 60 OFF\n");
-    printf("============================================================\n");
+
+    // Closing a console window kills the whole game, so remove the X button.
+    if (HWND hwnd = GetConsoleWindow()) {
+        if (HMENU menu = GetSystemMenu(hwnd, FALSE)) {
+            DeleteMenu(menu, SC_CLOSE, MF_BYCOMMAND);
+        }
+    }
+    printBanner();
 }
 
 class $modify(BufPlayLayer, PlayLayer) {
