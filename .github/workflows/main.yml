@@ -5,6 +5,9 @@ on:
   push:
     branches: [ "main" ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -18,3 +21,12 @@ jobs:
         with:
           name: predictive-buffer-geode
           path: build/*.geode
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" build/*.geode \
+            --title "Build ${{ github.run_number }}" \
+            --notes "Automated build of ${{ github.sha }}" \
+            --latest
