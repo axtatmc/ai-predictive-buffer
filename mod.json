@@ -13,7 +13,7 @@
             "type": "float",
             "name": "CPS label scale",
             "description": "Match this to your FPS label size.",
-            "default": 0.5,
+            "default": 0.38,
             "min": 0.1,
             "max": 2.0
         },
@@ -29,7 +29,7 @@
             "type": "float",
             "name": "CPS label X",
             "description": "Pixels from the left edge.",
-            "default": 6.0,
+            "default": 3.5,
             "min": 0.0,
             "max": 600.0
         },
@@ -37,7 +37,7 @@
             "type": "float",
             "name": "CPS label Y",
             "description": "Pixels from the top edge (raise to move it down).",
-            "default": 30.0,
+            "default": 23.0,
             "min": 0.0,
             "max": 340.0
         }
