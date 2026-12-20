@@ -9,6 +9,9 @@
 #include <Windows.h>
 #include <cstdio>
 #include <algorithm>
+#include <chrono>
+#include <deque>
+#include <string>
 
 using namespace geode::prelude;
 
@@ -496,6 +499,28 @@ public:
 static TrajectoryBufferSim s_sim;
 
 // ============================================================================
+//  CPS COUNTER (counts only YOUR real presses; never the buffer's simulated or
+//  re-fired inputs). Shown bottom-left in a level, F8 hides/shows it.
+// ============================================================================
+struct CpsTracker {
+    std::deque<std::chrono::steady_clock::time_point> presses;
+    int  lastShown = -1;
+    bool visible = true;
+
+    void press() { presses.push_back(std::chrono::steady_clock::now()); }
+    int current() {
+        auto now = std::chrono::steady_clock::now();
+        while (!presses.empty() && now - presses.front() > std::chrono::seconds(1)) {
+            presses.pop_front();
+        }
+        return static_cast<int>(presses.size());
+    }
+    void reset() { presses.clear(); lastShown = -1; }
+};
+static CpsTracker s_cps;
+static constexpr const char* CPS_LABEL_ID = "predictive-buffer-cps";
+
+// ============================================================================
 //  LIVE CONSOLE (F7 toggles it in-level; nothing opens at game launch)
 // ============================================================================
 static bool s_ownsConsole = false;
@@ -505,6 +530,7 @@ static void printBanner() {
     printf(" [InputBuffer] v4.7 (Wave Spikes/Saws Trajectory Fix)\n");
     printf(" [InputBuffer] F6 cycle: 2/2 4/4 8/8 16/8 24 32 48 54 60 OFF\n");
     printf(" [InputBuffer] F7 closes this window (do NOT use the X button)\n");
+    printf(" [InputBuffer] F8 hides/shows the CPS label (bottom-left)\n");
     printf("============================================================\n");
 }
 
@@ -544,7 +570,32 @@ class $modify(BufPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         s_sim.init();
+
+        s_cps.reset();
+        auto label = CCLabelBMFont::create("0 CPS", "bigFont.fnt");
+        label->setID(CPS_LABEL_ID);
+        label->setScale(0.45f);
+        label->setOpacity(170);
+        label->setAnchorPoint({0.f, 0.f});
+        label->setPosition({6.f, 6.f});
+        label->setVisible(s_cps.visible);
+        this->addChild(label, 1000);
         return true;
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        if (GetAsyncKeyState(VK_F8) & 1) {
+            s_cps.visible = !s_cps.visible;
+        }
+        if (auto label = static_cast<CCLabelBMFont*>(this->getChildByID(CPS_LABEL_ID))) {
+            label->setVisible(s_cps.visible);
+            int cps = s_cps.current();
+            if (cps != s_cps.lastShown) {
+                s_cps.lastShown = cps;
+                label->setString((std::to_string(cps) + " CPS").c_str());
+            }
+        }
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* gameObject) {
@@ -651,6 +702,12 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
     }
 
     void handleButton(bool down, int button, bool isPlayer1) {
+        // Count only real presses: not simulation, not the buffer re-firing a delayed press.
+        // In normal dual mode the game sends one call per player per click, so count player 1 only.
+        if (down && button == 1 && !s_sim.isSimulating() && !s_sim.isFiringBuffered()) {
+            bool twoPlayer = m_level && m_level->m_twoPlayerMode;
+            if (isPlayer1 || twoPlayer) s_cps.press();
+        }
         if (!s_sim.isSimulating() && !s_sim.isFiringBuffered() && button == 1 && PlayLayer::get()) {
             if (!s_sim.interceptInput(this, down, isPlayer1)) {
                 return;

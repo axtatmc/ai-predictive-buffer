@@ -7,3 +7,5 @@ Or push to GitHub: the included workflow builds a `.geode` for you.
 F6 cycle: 2/2 -> 4/4 -> 8/8 -> 16/8 -> 24 -> 32 -> 48 -> 54 -> 60 -> OFF (ticks; 4 ticks = 1 frame @ 60fps).
 
 F7 (in a level) opens/closes the live console window. It no longer opens at game launch. Close it with F7, not the X button.
+
+F8 (in a level) hides/shows the built-in CPS label (bottom-left). It counts only your real presses, not the buffer's simulated/re-fired clicks.
