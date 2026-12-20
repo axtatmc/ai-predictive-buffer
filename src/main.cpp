@@ -500,7 +500,7 @@ static TrajectoryBufferSim s_sim;
 
 // ============================================================================
 //  CPS COUNTER (counts only YOUR real presses; never the buffer's simulated or
-//  re-fired inputs). Shown bottom-left in a level, F8 hides/shows it.
+//  re-fired inputs). Shown top-left in a level, F8 hides/shows it.
 // ============================================================================
 struct CpsTracker {
     std::deque<std::chrono::steady_clock::time_point> presses;
@@ -520,6 +520,22 @@ struct CpsTracker {
 static CpsTracker s_cps;
 static constexpr const char* CPS_LABEL_ID = "predictive-buffer-cps";
 
+// Applies the user's settings (scale / opacity / top-left position) to the label.
+static void applyCpsStyle(CCLabelBMFont* label) {
+    auto mod = Mod::get();
+    float scale   = static_cast<float>(mod->getSettingValue<double>("cps-scale"));
+    int   opacity = static_cast<int>(mod->getSettingValue<int64_t>("cps-opacity"));
+    float x       = static_cast<float>(mod->getSettingValue<double>("cps-x"));
+    float y       = static_cast<float>(mod->getSettingValue<double>("cps-y"));
+    auto  win     = CCDirector::get()->getWinSize();
+
+    label->setScale(scale);
+    label->setOpacity(static_cast<GLubyte>(std::clamp(opacity, 0, 255)));
+    label->setColor({255, 255, 255});
+    label->setAnchorPoint({0.f, 1.f});
+    label->setPosition({x, win.height - y});
+}
+
 // ============================================================================
 //  LIVE CONSOLE (F7 toggles it in-level; nothing opens at game launch)
 // ============================================================================
@@ -530,7 +546,7 @@ static void printBanner() {
     printf(" [InputBuffer] v4.7 (Wave Spikes/Saws Trajectory Fix)\n");
     printf(" [InputBuffer] F6 cycle: 2/2 4/4 8/8 16/8 24 32 48 54 60 OFF\n");
     printf(" [InputBuffer] F7 closes this window (do NOT use the X button)\n");
-    printf(" [InputBuffer] F8 hides/shows the CPS label (bottom-left)\n");
+    printf(" [InputBuffer] F8 hides/shows the CPS label (top-left; size/opacity/position in mod settings)\n");
     printf("============================================================\n");
 }
 
@@ -574,10 +590,7 @@ class $modify(BufPlayLayer, PlayLayer) {
         s_cps.reset();
         auto label = CCLabelBMFont::create("0 CPS", "bigFont.fnt");
         label->setID(CPS_LABEL_ID);
-        label->setScale(0.45f);
-        label->setOpacity(170);
-        label->setAnchorPoint({0.f, 0.f});
-        label->setPosition({6.f, 6.f});
+        applyCpsStyle(label);
         label->setVisible(s_cps.visible);
         this->addChild(label, 1000);
         return true;
@@ -589,6 +602,7 @@ class $modify(BufPlayLayer, PlayLayer) {
             s_cps.visible = !s_cps.visible;
         }
         if (auto label = static_cast<CCLabelBMFont*>(this->getChildByID(CPS_LABEL_ID))) {
+            applyCpsStyle(label);
             label->setVisible(s_cps.visible);
             int cps = s_cps.current();
             if (cps != s_cps.lastShown) {
