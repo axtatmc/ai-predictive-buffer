@@ -13,15 +13,23 @@
             "type": "float",
             "name": "CPS label scale",
             "description": "Match this to your FPS label size.",
-            "default": 0.38,
+            "default": 0.33,
             "min": 0.1,
             "max": 2.0
         },
         "cps-opacity": {
             "type": "int",
-            "name": "CPS label opacity",
+            "name": "CPS label opacity (idle)",
             "description": "0 = invisible, 255 = solid.",
-            "default": 110,
+            "default": 70,
+            "min": 0,
+            "max": 255
+        },
+        "cps-pressed-opacity": {
+            "type": "int",
+            "name": "CPS label opacity (pressed / green)",
+            "description": "0 = invisible, 255 = solid.",
+            "default": 170,
             "min": 0,
             "max": 255
         },
@@ -37,7 +45,7 @@
             "type": "float",
             "name": "CPS label Y",
             "description": "Pixels from the top edge (raise to move it down).",
-            "default": 23.0,
+            "default": 22.0,
             "min": 0.0,
             "max": 340.0
         }

@@ -506,6 +506,8 @@ struct CpsTracker {
     std::deque<std::chrono::steady_clock::time_point> presses;
     int  lastShown = -1;
     bool visible = true;
+    bool held[2] = {false, false};   // real physical hold state, player 1 / player 2
+    bool isHeld() const { return held[0] || held[1]; }
 
     void press() { presses.push_back(std::chrono::steady_clock::now()); }
     int current() {
@@ -515,7 +517,7 @@ struct CpsTracker {
         }
         return static_cast<int>(presses.size());
     }
-    void reset() { presses.clear(); lastShown = -1; }
+    void reset() { presses.clear(); lastShown = -1; held[0] = held[1] = false; }
 };
 static CpsTracker s_cps;
 static constexpr const char* CPS_LABEL_ID = "predictive-buffer-cps";
@@ -524,14 +526,17 @@ static constexpr const char* CPS_LABEL_ID = "predictive-buffer-cps";
 static void applyCpsStyle(CCLabelBMFont* label) {
     auto mod = Mod::get();
     float scale   = static_cast<float>(mod->getSettingValue<double>("cps-scale"));
-    int   opacity = static_cast<int>(mod->getSettingValue<int64_t>("cps-opacity"));
+    bool  held    = s_cps.isHeld();
+    int   opacity = static_cast<int>(mod->getSettingValue<int64_t>(
+        held ? "cps-pressed-opacity" : "cps-opacity"));
     float x       = static_cast<float>(mod->getSettingValue<double>("cps-x"));
     float y       = static_cast<float>(mod->getSettingValue<double>("cps-y"));
     auto  win     = CCDirector::get()->getWinSize();
 
     label->setScale(scale);
     label->setOpacity(static_cast<GLubyte>(std::clamp(opacity, 0, 255)));
-    label->setColor({255, 255, 255});
+    // Green while your button is held down, white otherwise.
+    label->setColor(held ? ccColor3B{70, 255, 100} : ccColor3B{255, 255, 255});
     label->setAnchorPoint({0.f, 1.f});
     label->setPosition({x, win.height - y});
 }
@@ -718,9 +723,12 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
         // Count only real presses: not simulation, not the buffer re-firing a delayed press.
         // In normal dual mode the game sends one call per player per click, so count player 1 only.
-        if (down && button == 1 && !s_sim.isSimulating() && !s_sim.isFiringBuffered()) {
-            bool twoPlayer = m_level && m_level->m_twoPlayerMode;
-            if (isPlayer1 || twoPlayer) s_cps.press();
+        if (button == 1 && !s_sim.isSimulating() && !s_sim.isFiringBuffered()) {
+            s_cps.held[isPlayer1 ? 0 : 1] = down;   // real hold state (drives the green light)
+            if (down) {
+                bool twoPlayer = m_level && m_level->m_twoPlayerMode;
+                if (isPlayer1 || twoPlayer) s_cps.press();
+            }
         }
         if (!s_sim.isSimulating() && !s_sim.isFiringBuffered() && button == 1 && PlayLayer::get()) {
             if (!s_sim.interceptInput(this, down, isPlayer1)) {
