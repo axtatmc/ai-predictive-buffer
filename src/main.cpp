@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <deque>
 #include <string>
 
@@ -108,10 +109,73 @@ private:
         return 0.25f;
     }
 
+    // ---- "Don't buffer around orbs / in Ball, Spider, Swing" ----------------
+    std::vector<GameObject*> m_rings;
+    GJBaseGameLayer* m_ringsLayer = nullptr;
+    int m_ringsCount = -1;
+
+    static bool isOrbType(GameObjectType type) {
+        switch (type) {
+            case GameObjectType::YellowJumpRing:
+            case GameObjectType::PinkJumpRing:
+            case GameObjectType::RedJumpRing:
+            case GameObjectType::GravityRing:
+            case GameObjectType::GreenRing:
+            case GameObjectType::DropRing:
+            case GameObjectType::CustomRing:
+            case GameObjectType::DashRing:
+            case GameObjectType::GravityDashRing:
+            case GameObjectType::SpiderOrb:
+            case GameObjectType::TeleportOrb:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // Collect every orb in the level once (the list is rebuilt if the level changes).
+    void refreshRings(GJBaseGameLayer* layer) {
+        if (!layer || !layer->m_objects) return;
+        int count = static_cast<int>(layer->m_objects->count());
+        if (layer == m_ringsLayer && count == m_ringsCount) return;
+        m_ringsLayer = layer;
+        m_ringsCount = count;
+        m_rings.clear();
+        for (int i = 0; i < count; i++) {
+            auto obj = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
+            if (obj && isOrbType(obj->m_objectType)) m_rings.push_back(obj);
+        }
+    }
+
+    // True if an orb is close enough that a delayed press could change how it is hit.
+    bool orbNearby(PlayerObject* player) const {
+        if (!player) return false;
+        constexpr float ORB_AHEAD  = 120.f;  // units in front of the player
+        constexpr float ORB_BEHIND = 45.f;   // units behind (still overlapping)
+        constexpr float ORB_VERT   = 100.f;  // units above / below
+        auto pp = player->getPosition();
+        for (auto obj : m_rings) {
+            auto op = obj->getPosition();
+            float dx = op.x - pp.x;
+            if (dx < -ORB_BEHIND || dx > ORB_AHEAD) continue;
+            if (std::abs(op.y - pp.y) > ORB_VERT) continue;
+            return true;
+        }
+        return false;
+    }
+
+    static bool isBypassMode(PlayerObject* p) {
+        return p && (p->m_isBall || p->m_isSpider || p->m_isSwing);
+    }
+
 public:
     void init() {
         PlayLayer* pl = PlayLayer::get();
         if (!pl) return;
+
+        m_rings.clear();
+        m_ringsLayer = nullptr;
+        m_ringsCount = -1;
 
         m_simPlayer1 = createTrajectoryPlayer();
         m_simPlayer2 = createTrajectoryPlayer();
@@ -139,6 +203,9 @@ public:
         m_waitTicks = -1;
         m_queuedOpposite = false;
         m_rapidInputStreak = 0;
+        m_rings.clear();
+        m_ringsLayer = nullptr;
+        m_ringsCount = -1;
     }
 
     // Cycles through the F6 stages (all_limit, wave_limit); {0,0} == OFF.
@@ -312,6 +379,21 @@ public:
 
         // 1. NEVER touch Ship mode (or Dual with Ship)
         if (p1->m_isShip || (isDual && p2 && p2->m_isShip)) {
+            m_waitTicks = -1;
+            m_queuedOpposite = false;
+            m_gameHolding = push;
+            return true;
+        }
+
+        // 1b. Ball, Spider and Swing, or an orb close by: pass inputs straight through (no buffering).
+        // Any press that was already waiting in the buffer is fired first so a click is never lost.
+        refreshRings(layer);
+        bool bypass = isBypassMode(p1) || (isDual && isBypassMode(p2)) ||
+                      orbNearby(p1) || (isDual && orbNearby(p2));
+        if (bypass) {
+            if (m_waitTicks >= 0 && m_gameHolding != m_bufferedPush) {
+                m_SimFireButton(pl, m_bufferedPush);
+            }
             m_waitTicks = -1;
             m_queuedOpposite = false;
             m_gameHolding = push;
