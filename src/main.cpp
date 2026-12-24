@@ -127,6 +127,11 @@ private:
             case GameObjectType::GravityDashRing:
             case GameObjectType::SpiderOrb:
             case GameObjectType::TeleportOrb:
+            // Portals into the modes we stay out of: the prediction can't see portals,
+            // so it would simulate the wrong gamemode right before one.
+            case GameObjectType::BallPortal:
+            case GameObjectType::SpiderPortal:
+            case GameObjectType::SwingPortal:
                 return true;
             default:
                 return false;
@@ -147,12 +152,12 @@ private:
         }
     }
 
-    // True if an orb is close enough that a delayed press could change how it is hit.
+    // True if an orb (or a ball/spider/swing portal) is close enough that buffering must stay off.
     bool orbNearby(PlayerObject* player) const {
         if (!player) return false;
-        constexpr float ORB_AHEAD  = 120.f;  // units in front of the player
-        constexpr float ORB_BEHIND = 45.f;   // units behind (still overlapping)
-        constexpr float ORB_VERT   = 100.f;  // units above / below
+        constexpr float ORB_AHEAD  = 180.f;  // units in front of the player (6 blocks)
+        constexpr float ORB_BEHIND = 60.f;   // units behind (still overlapping)
+        constexpr float ORB_VERT   = 130.f;  // units above / below
         auto pp = player->getPosition();
         for (auto obj : m_rings) {
             auto op = obj->getPosition();
@@ -385,7 +390,7 @@ public:
             return true;
         }
 
-        // 1b. Ball, Spider and Swing, or an orb close by: pass inputs straight through (no buffering).
+        // 1b. Ball, Spider, Swing, or an orb / ball-spider-swing portal close by: mod fully off, inputs pass straight through.
         // Any press that was already waiting in the buffer is fired first so a click is never lost.
         refreshRings(layer);
         bool bypass = isBypassMode(p1) || (isDual && isBypassMode(p2)) ||
